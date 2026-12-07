@@ -55,9 +55,11 @@ class OpenVEXParser:
                     )
                 if vulnerability.get("action_statement") is not None:
                     vuln_info.set_value("comment", vulnerability.get("action_statement"))
-                    vuln_info.set_value(
-                        "action_timestamp", vulnerability.get("action_statement")
-                    )
+                    if vulnerability.get("action_statement_timestamp") is not None:
+                        vuln_info.set_value(
+                            "action_timestamp",
+                            vulnerability.get("action_statement_timestamp"),
+                        )
                 product_info[name] = {"name": name, "version": release}
                 vulnerabilities.append(vuln_info.get_vulnerability())
         return header, product_info, vulnerabilities
