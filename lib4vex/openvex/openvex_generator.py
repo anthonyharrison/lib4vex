@@ -1,7 +1,7 @@
 # Copyright (C) 2023 Anthony Harrison
 # SPDX-License-Identifier: Apache-2.0
 
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 from lib4sbom.data.vulnerability import Vulnerability
 
@@ -18,7 +18,7 @@ class OpenVEXGenerator:
 
     def _generateTime(self):
         # Generate data/time label in format YYYY-MM-DDThh:mm:ssZ
-        return datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def generate_header(self, version="1"):
         id = str(uuid.uuid4()).replace("-","")
