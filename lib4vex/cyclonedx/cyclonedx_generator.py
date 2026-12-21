@@ -35,6 +35,24 @@ class CycloneDXVEXGenerator:
             self.document.set_creator("person",name)
         self.document.set_metadata_version(product["version"])
         self.document.set_metadata_supplier(self.author)
+        # Emit a component for every affected product referenced by a
+        # vulnerability, otherwise affects[].ref values point to
+        # undefined BOM references.
+        packages = {}
+        for vulnerability in vulnerabilities:
+            for affected in vulnerability.get("affects") or []:
+                ref = affected.get("ref") if isinstance(affected, dict) else None
+                if ref and ref not in packages:
+                    package = SBOMPackage()
+                    package.initialise()
+                    if vulnerability.get("product"):
+                        package.set_name(str(vulnerability["product"]))
+                    if vulnerability.get("release"):
+                        package.set_version(str(vulnerability["release"]))
+                    package.set_value("bom-ref", ref)
+                    packages[ref] = package.get_package()
+        if packages:
+            self.sbom.add_packages(packages)
         self.sbom.add_vulnerabilities(vulnerabilities)
         self.sbom.add_document(self.document.get_document())
         self.sbom_document.generate(project_name=product["name"], sbom_data = self.sbom.get_sbom(), send_to_output=False)
