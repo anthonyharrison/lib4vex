@@ -37,6 +37,9 @@ class CSAFVEXGenerator:
                     self.csaf_gen.set_header_title(metadata["title"])
                 else:
                     self.csaf_gen.set_value(attribute, metadata[attribute])
+        if not metadata.get("title"):
+            # CSAF requires a non-empty document title
+            self.csaf_gen.set_header_title(f"{product['name']} {product['version']} VEX".strip())
         seen_vulnerabilities = set()
         for vulnerability in vulnerabilities:
             csaf_vuln.initialise()
@@ -68,6 +71,7 @@ class CSAFVEXGenerator:
                 id=csaf_vuln.get_value("id"),
                 description=csaf_vuln.get_value("description") or None,
                 status=csaf_vuln.get_value("status"),
+                comment=csaf_vuln.get_value("comment") or csaf_vuln.get_value("status"),
                 comment=csaf_vuln.get_value("comment") or None,
                 justification=csaf_vuln.get_value("justification"),
                 created=csaf_vuln.get_value("created"),
