@@ -15,6 +15,16 @@ class CSAFVEXGenerator:
     def generate_csaf(self, vulnerabilities, metadata, product):
         csaf_vuln = Vulnerability()
         self.csaf_gen.set_title("Technical Summary")
+        if not metadata.get("title"):
+            # CSAF requires a non-empty document title. Derive one from
+            # the product when the caller did not supply a title.
+            parts = [
+                str(product.get(key))
+                for key in ("name", "version")
+                if product and product.get(key)
+            ]
+            title = " ".join(parts) + " VEX" if parts else "Technical Summary"
+            self.csaf_gen.set_header_title(title)
         self.csaf_gen.set_value("author", self.author)
         # Product
         self.csaf_gen.add_product(product_name=product['name'], vendor=self.author, release=product['version'], sbom=product['sbom'])
@@ -27,25 +37,38 @@ class CSAFVEXGenerator:
                     self.csaf_gen.set_header_title(metadata["title"])
                 else:
                     self.csaf_gen.set_value(attribute, metadata[attribute])
+        seen_vulnerabilities = set()
         for vulnerability in vulnerabilities:
             csaf_vuln.initialise()
             csaf_vuln.copy_vulnerability(vulnerability)
             product_name = csaf_vuln.get_value("product")
             release = csaf_vuln.get_value("release")
+            # Skip exact duplicates: CSAF does not allow the same
+            # CVE/product/status relationship to be repeated.
+            vuln_key = (
+                csaf_vuln.get_value("id"),
+                product_name,
+                release,
+                csaf_vuln.get_value("status"),
+            )
+            if vuln_key in seen_vulnerabilities:
+                continue
+            seen_vulnerabilities.add(vuln_key)
             # Add product
             self.csaf_gen.add_product(
                 product_name=product_name,
                 vendor=csaf_vuln.get_value("vendor"),
                 release=release,
             )
-            # Add vulnerability
+            # Add vulnerability. Empty description/comment are passed as
+            # None so no empty CSAF threats/notes fields are generated.
             self.csaf_gen.add_vulnerability(
                 product_name=product_name,
                 release=release,
                 id=csaf_vuln.get_value("id"),
-                description=csaf_vuln.get_value("description"),
+                description=csaf_vuln.get_value("description") or None,
                 status=csaf_vuln.get_value("status"),
-                comment=csaf_vuln.get_value("comment"),
+                comment=csaf_vuln.get_value("comment") or None,
                 justification=csaf_vuln.get_value("justification"),
                 created=csaf_vuln.get_value("created"),
                 remediation=csaf_vuln.get_value("remediation"),
