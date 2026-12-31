@@ -19,7 +19,7 @@ class OpenVEXParser:
             return None
 
     def parse_openvex_json(self, filename):
-        data = json.load(open(filename))
+        data = json.load(open(filename, encoding="utf-8"))
         product_info = {}
         # Extract header info
         header={}

@@ -26,7 +26,7 @@ class SPDXVEXParser:
             "fixedIn": "fixed"
         }
 
-        data = json.load(open(filename))
+        data = json.load(open(filename, encoding="utf-8"))
         product_info = {}
         header = {}
         vulnerabilities = []
