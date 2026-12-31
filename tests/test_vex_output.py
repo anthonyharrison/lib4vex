@@ -96,6 +96,25 @@ def test_cyclonedx_components_resolve_affects_refs():
             assert affected["ref"] in component_refs
 
 
+def test_cyclonedx_bom_links_stay_external():
+    local = "urn:cbt:1/demo#widget:1.0"
+    external = "urn:cdx:00000000-0000-4000-8000-000000000001/1#component-23"
+    for refs in ([external], [local, external, local]):
+        document = generate(
+            "cyclonedx",
+            [
+                make_vulnerability(
+                    "CVE-1234-1004", "widget", "1.0", "demo",
+                    affects=[{"ref": ref, "version": "1.0"} for ref in refs],
+                )
+            ],
+        )
+        affected = document["vulnerabilities"][0]["affects"]
+        assert {entry["ref"] for entry in affected} == set(refs)
+        components = document.get("components", [])
+        assert [c["bom-ref"] for c in components] == ([local] if local in refs else [])
+
+
 def test_openvex_timestamp_has_utc_offset():
     document = generate(
         "openvex", [make_vulnerability("CVE-2021-22876", "coreutils", "8.32", "gnu")]

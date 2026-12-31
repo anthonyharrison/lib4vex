@@ -42,6 +42,9 @@ class CycloneDXVEXGenerator:
         for vulnerability in vulnerabilities:
             for affected in vulnerability.get("affects") or []:
                 ref = affected.get("ref") if isinstance(affected, dict) else None
+                # BOM-Links refer to another document, not a local component.
+                if isinstance(ref, str) and ref.startswith("urn:cdx:"):
+                    continue
                 if ref and ref not in packages:
                     package = SBOMPackage()
                     package.initialise()
