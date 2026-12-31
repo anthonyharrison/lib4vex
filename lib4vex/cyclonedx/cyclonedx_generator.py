@@ -22,13 +22,15 @@ class CycloneDXVEXGenerator:
         self.sbom_document = SBOMGenerator(format='json', sbom_type='cyclonedx', application="lib4vex", version=VERSION)
         self.revision = 1
 
-    def generate_cyclonedx(self, vulnerabilities, product, metadata):
+    def generate_cyclonedx(self, vulnerabilities, product, metadata, new_revision=True):
         self.revision = metadata.get("bom_version", "0")
-        self.sbom.set_bom_version(int(self.revision)+1)
+        version = int(self.revision)+1 if new_revision else max(int(self.revision), 1)
+        self.sbom.set_bom_version(version)
         if metadata.get("property") is not None:
             for p in metadata.get("property"):
                 self.sbom.set_property(p['name'], p['value'])
-        self.sbom.set_property(f"Revision_{int(self.revision)+1}",metadata.get("revision_reason","Initial version"))
+        if new_revision:
+            self.sbom.set_property(f"Revision_{version}",metadata.get("revision_reason","Initial version"))
         #self.document.set_metadata_supplier(metadata.get("author_url"))
         name = f'{metadata.get("supplier","")}#{metadata.get("supplier_url","")}'
         if name != "#":

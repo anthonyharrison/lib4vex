@@ -29,10 +29,11 @@ class OpenVEXGenerator:
         self.doc["timestamp"] = self._generateTime()
         self.doc["version"] = int(version)
 
-    def generate_openvex(self, vulnerabilities, metadata):
+    def generate_openvex(self, vulnerabilities, metadata, new_revision=True):
         self.revision = metadata.get("version", "0")
         self.author=metadata.get("supplier", self.author)
-        self.generate_header(int(self.revision)+1)
+        version = int(self.revision)+1 if new_revision else max(int(self.revision), 1)
+        self.generate_header(version)
         statements = []
         for vuln in vulnerabilities:
             vuln_info = Vulnerability(validation="openvex")
