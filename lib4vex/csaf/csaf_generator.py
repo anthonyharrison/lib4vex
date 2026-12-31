@@ -63,8 +63,7 @@ class CSAFVEXGenerator:
                 vendor=csaf_vuln.get_value("vendor"),
                 release=release,
             )
-            # Add vulnerability. Empty description/comment are passed as
-            # None so no empty CSAF threats/notes fields are generated.
+            # Avoid empty threat details: keep a supplied comment or use the status.
             self.csaf_gen.add_vulnerability(
                 product_name=product_name,
                 release=release,
