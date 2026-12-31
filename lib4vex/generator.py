@@ -86,6 +86,9 @@ class VEXGenerator:
             # Validate component against SBOM if available
             product_name = the_vuln.get_value("product")
             release = the_vuln.get_value("release")
+            # If no release, ignore vulnerability
+            if release is None:
+                continue
             # Could be a PURL
             purl = the_vuln.get_value("purl")
             update = the_vuln.get_value("update")
