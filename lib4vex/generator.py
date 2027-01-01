@@ -149,7 +149,8 @@ class VEXGenerator:
 
         By default an update keeps a copy of the existing file and adds a new
         revision to the document. Set revision to False to overwrite the file
-        and leave its document version and revision history unchanged.
+        and keep its document version. The time of the update, and the
+        revision_reason if there is one, is recorded with the latest revision.
         """
         vex_update = False
         # Does file already exist? If so, update
@@ -208,16 +209,7 @@ class VEXGenerator:
             elif self.vex_type == "spdx":
                 self.vex.generate_spdx(vex_vulnerabilities, metadata, self.product)
             else:
-                if not new_revision and metadata.get("revision"):
-                    # The CSAF generator always adds a revision, so let it write
-                    # the latest one again instead of adding another.
-                    *previous, latest = metadata["revision"]
-                    metadata = {
-                        **metadata,
-                        "revision": previous or None,
-                        "revision_reason": latest["summary"],
-                    }
-                self.vex.generate_csaf(vex_vulnerabilities, metadata, self.product)
+                self.vex.generate_csaf(vex_vulnerabilities, metadata, self.product, new_revision)
             if send_to_output:
                 if vex_update and revision:
                     # Preserve file

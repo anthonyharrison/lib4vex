@@ -34,6 +34,11 @@ class OpenVEXGenerator:
         self.author=metadata.get("supplier", self.author)
         version = int(self.revision)+1 if new_revision else max(int(self.revision), 1)
         self.generate_header(version)
+        update_time = self.doc["timestamp"]
+        if not new_revision:
+            # Keep the time the document was issued and record the update
+            self.doc["timestamp"] = metadata.get("timestamp", update_time)
+            self.doc["last_updated"] = update_time
         statements = []
         for vuln in vulnerabilities:
             vuln_info = Vulnerability(validation="openvex")
@@ -48,7 +53,7 @@ class OpenVEXGenerator:
             if "created" in vuln:
                 vulnerability["timestamp"] = vuln_info.get_value("created")
             else:
-                vulnerability["timestamp"] = self.doc["timestamp"]
+                vulnerability["timestamp"] = update_time
             products = []
             # Only one product
             # Could be a PURL
@@ -68,7 +73,7 @@ class OpenVEXGenerator:
                 if "action_timestamp" in vuln:
                     vulnerability["action_statement_timestamp"] = vuln_info.get_value("action_timestamp")
                 else:
-                    vulnerability["action_statement_timestamp"] = self.doc["timestamp"]
+                    vulnerability["action_statement_timestamp"] = update_time
             statements.append(vulnerability)
         self.doc["statements"] = statements
 

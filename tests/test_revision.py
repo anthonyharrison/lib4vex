@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import re
 
 import pytest
 from lib4sbom.data.vulnerability import Vulnerability
@@ -40,7 +41,7 @@ def revisions(vex_type, document):
     if vex_type == "cyclonedx":
         properties = document["metadata"]["properties"]
         return document["version"], [
-            p["value"] for p in properties if p["name"].startswith("Revision_")
+            p["value"] for p in properties if re.fullmatch(r"Revision_\d+", p["name"])
         ]
     return document["version"], None
 
@@ -55,8 +56,8 @@ def test_update_without_revision(tmp_path, vex_type):
     assert [f.name for f in tmp_path.iterdir()] == ["vex.json"]
     assert "CVE-2024-0002" in json.dumps(second)
     if vex_type != "spdx":  # has no document version
-        assert revisions(vex_type, second) == revisions(vex_type, first)
         assert revisions(vex_type, first)[0] == 1
+        assert revisions(vex_type, second)[0] == 1
         # Existing vulnerabilities are still kept
         assert "CVE-2024-0001" in json.dumps(second)
 
@@ -71,5 +72,64 @@ def test_update_with_revision_by_default(tmp_path, vex_type):
 
     # The existing history is kept when a later update has no revision
     third = generate(vex_type, vex_file, "CVE-2024-0003", revision=False)
-    assert revisions(vex_type, third) == revisions(vex_type, second)
+    version, history = revisions(vex_type, second)
+    new_version, new_history = revisions(vex_type, third)
+    assert new_version == version
+    if history is not None:
+        assert len(new_history) == len(history)
+        assert new_history[0] == history[0]
     assert sorted(f.name for f in tmp_path.iterdir()) == ["1_vex.json", "vex.json"]
+
+
+TIME = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+
+
+def test_csaf_records_updates_without_revision(tmp_path):
+    vex_file = tmp_path / "vex.json"
+    first = generate("csaf", vex_file, "CVE-2024-0001")
+    generate("csaf", vex_file, "CVE-2024-0002", revision=False)
+    third = generate("csaf", vex_file, "CVE-2024-0003", revision=False)
+
+    [created] = first["document"]["tracking"]["revision_history"]
+    [updated] = third["document"]["tracking"]["revision_history"]
+    assert (updated["number"], updated["date"]) == (created["number"], created["date"])
+    assert re.fullmatch(
+        f"Add CVE-2024-0001; Updated {TIME}: Add CVE-2024-0002"
+        f"; Updated {TIME}: Add CVE-2024-0003",
+        updated["summary"],
+    )
+
+
+def test_cyclonedx_records_updates_without_revision(tmp_path):
+    vex_file = tmp_path / "vex.json"
+    generate("cyclonedx", vex_file, "CVE-2024-0001")
+    generate("cyclonedx", vex_file, "CVE-2024-0002", revision=False)
+    third = generate("cyclonedx", vex_file, "CVE-2024-0003", revision=False)
+
+    updates = [
+        p["value"]
+        for p in third["metadata"]["properties"]
+        if p["name"] == "Revision_1_updated"
+    ]
+    assert len(updates) == 2
+    assert re.fullmatch(f"{TIME}: Add CVE-2024-0002", updates[0])
+    assert re.fullmatch(f"{TIME}: Add CVE-2024-0003", updates[1])
+
+
+def test_openvex_records_last_update_without_revision(tmp_path):
+    vex_file = tmp_path / "vex.json"
+    first = generate("openvex", vex_file, "CVE-2024-0001")
+    assert "last_updated" not in first
+    # Make the document older than the update
+    issued = "2024-01-01T00:00:00Z"
+    first["timestamp"] = first["statements"][0]["timestamp"] = issued
+    vex_file.write_text(json.dumps(first))
+
+    second = generate("openvex", vex_file, "CVE-2024-0002", revision=False)
+    assert second["timestamp"] == issued
+    assert second["last_updated"] > issued
+    times = {s["vulnerability"]["name"]: s["timestamp"] for s in second["statements"]}
+    assert times == {
+        "CVE-2024-0001": issued,
+        "CVE-2024-0002": second["last_updated"],
+    }
