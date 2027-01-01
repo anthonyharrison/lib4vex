@@ -1,6 +1,7 @@
 # Copyright (C) 2026 PrashleshPratapSingh
 # SPDX-License-Identifier: Apache-2.0
 
+import pytest
 from lib4sbom.data.vulnerability import Vulnerability
 
 from lib4vex.generator import VEXGenerator
@@ -75,6 +76,56 @@ def test_csaf_duplicate_vulnerability_is_not_repeated():
     document = generate("csaf", [vulnerability, dict(vulnerability)])
     cves = [v["cve"] for v in document["vulnerabilities"]]
     assert cves == ["CVE-2021-22876"]
+
+
+@pytest.mark.parametrize(
+    "findings, status, details",
+    [
+        ([("fixed", None), ("fixed", None)], "fixed", "fixed"),
+        (
+            [
+                ("known_affected", "first"),
+                ("known_affected", "second"),
+                ("known_affected", "first"),
+            ],
+            "known_affected",
+            "first; second",
+        ),
+        (
+            [("known_not_affected", "unused"), ("known_affected", "used")],
+            "known_affected",
+            "used",
+        ),
+        (
+            [("fixed", "patched"), ("under_investigation", "checking")],
+            "under_investigation",
+            "checking",
+        ),
+        (
+            [("known_not_affected", "unused"), ("fixed", "patched")],
+            "fixed",
+            "patched",
+        ),
+    ],
+)
+def test_csaf_cve_in_several_products_is_listed_once(findings, status, details):
+    document = generate(
+        "csaf",
+        [
+            make_vulnerability(
+                "CVE-2021-22876", f"component{i}", "1.0", "demo", state, comment
+            )
+            for i, (state, comment) in enumerate(findings)
+        ]
+        + [make_vulnerability("CVE-2023-44487", "component0", "1.0", "demo")],
+    )
+    vulnerabilities = document["vulnerabilities"]
+    assert [v["cve"] for v in vulnerabilities] == ["CVE-2021-22876", "CVE-2023-44487"]
+    assert list(vulnerabilities[0]["product_status"]) == [status]
+    assert vulnerabilities[0]["threats"][0]["details"] == details
+    # Every component is still in the product tree
+    names = {b["branches"][0]["name"] for b in document["product_tree"]["branches"]}
+    assert {f"component{i}" for i in range(len(findings))} <= names
 
 
 def test_cyclonedx_components_resolve_affects_refs():
