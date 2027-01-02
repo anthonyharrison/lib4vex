@@ -6,11 +6,54 @@ from lib4sbom.data.vulnerability import Vulnerability
 
 class CSAFVEXGenerator:
 
+    # Order in which a status is chosen when findings for the same CVE disagree.
+    # Any other status is reported as under_investigation by the CSAF generator.
+    STATUS_PRIORITY = [
+        "known_affected",
+        "first_affected",
+        "last_affected",
+        "under_investigation",
+        "recommended",
+        "first_fixed",
+        "fixed",
+        "known_not_affected",
+    ]
+
     def __init__(self, author ="Unknown author", creator = "Document Creator"):
         self.doc = {}
         self.author = author
         self.creator = creator
         self.csaf_gen = CSAFGenerator()
+
+    def _group_by_id(self, vulnerabilities):
+        groups = {}
+        for vulnerability in vulnerabilities:
+            groups.setdefault(vulnerability.get("id"), []).append(vulnerability)
+        return groups.values()
+
+    def _status_rank(self, finding):
+        status = finding.get("status")
+        if status not in self.STATUS_PRIORITY:
+            status = "under_investigation"
+        return self.STATUS_PRIORITY.index(status)
+
+    def _merge_findings(self, findings):
+        # CSAF allows a CVE to be listed only once. All statuses are reported
+        # against the main product, so if the findings disagree the most severe
+        # status applies, with the details of the findings which have it.
+        rank = min(self._status_rank(finding) for finding in findings)
+        findings = [f for f in findings if self._status_rank(f) == rank]
+        merged = {}
+        for finding in findings:
+            for key, value in finding.items():
+                if not merged.get(key):
+                    merged[key] = value
+        for key in ("comment", "action"):
+            # Keep each distinct text once, in the original order
+            texts = dict.fromkeys(f[key] for f in findings if f.get(key))
+            if texts:
+                merged[key] = "; ".join(texts)
+        return merged
 
     def generate_csaf(self, vulnerabilities, metadata, product, new_revision=True):
         csaf_vuln = Vulnerability()
@@ -40,33 +83,22 @@ class CSAFVEXGenerator:
         if not metadata.get("title"):
             # CSAF requires a non-empty document title
             self.csaf_gen.set_header_title(f"{product['name']} {product['version']} VEX".strip())
-        seen_vulnerabilities = set()
-        for vulnerability in vulnerabilities:
+        for findings in self._group_by_id(vulnerabilities):
+            # Add products
+            products = {(f.get("product"), f.get("release")): f for f in findings}
+            for (product_name, release), finding in products.items():
+                self.csaf_gen.add_product(
+                    product_name=product_name,
+                    vendor=finding.get("vendor"),
+                    release=release,
+                )
+            vulnerability = self._merge_findings(findings)
             csaf_vuln.initialise()
             csaf_vuln.copy_vulnerability(vulnerability)
-            product_name = csaf_vuln.get_value("product")
-            release = csaf_vuln.get_value("release")
-            # Skip exact duplicates: CSAF does not allow the same
-            # CVE/product/status relationship to be repeated.
-            vuln_key = (
-                csaf_vuln.get_value("id"),
-                product_name,
-                release,
-                csaf_vuln.get_value("status"),
-            )
-            if vuln_key in seen_vulnerabilities:
-                continue
-            seen_vulnerabilities.add(vuln_key)
-            # Add product
-            self.csaf_gen.add_product(
-                product_name=product_name,
-                vendor=csaf_vuln.get_value("vendor"),
-                release=release,
-            )
             # Avoid empty threat details: keep a supplied comment or use the status.
             self.csaf_gen.add_vulnerability(
-                product_name=product_name,
-                release=release,
+                product_name=csaf_vuln.get_value("product"),
+                release=csaf_vuln.get_value("release"),
                 id=csaf_vuln.get_value("id"),
                 description=csaf_vuln.get_value("description") or None,
                 status=csaf_vuln.get_value("status"),
