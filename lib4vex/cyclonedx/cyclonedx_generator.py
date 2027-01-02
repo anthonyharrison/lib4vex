@@ -1,6 +1,8 @@
 # Copyright (C) 2023 Anthony Harrison
 # SPDX-License-Identifier: Apache-2.0
 
+from datetime import datetime, timezone
+
 from lib4sbom.generator import SBOMGenerator
 from lib4sbom.sbom import SBOM
 from lib4sbom.data.vulnerability import Vulnerability
@@ -22,13 +24,21 @@ class CycloneDXVEXGenerator:
         self.sbom_document = SBOMGenerator(format='json', sbom_type='cyclonedx', application="lib4vex", version=VERSION)
         self.revision = 1
 
-    def generate_cyclonedx(self, vulnerabilities, product, metadata):
+    def generate_cyclonedx(self, vulnerabilities, product, metadata, new_revision=True):
         self.revision = metadata.get("bom_version", "0")
-        self.sbom.set_bom_version(int(self.revision)+1)
+        version = int(self.revision)+1 if new_revision else max(int(self.revision), 1)
+        self.sbom.set_bom_version(version)
         if metadata.get("property") is not None:
             for p in metadata.get("property"):
                 self.sbom.set_property(p['name'], p['value'])
-        self.sbom.set_property(f"Revision_{int(self.revision)+1}",metadata.get("revision_reason","Initial version"))
+        if new_revision:
+            self.sbom.set_property(f"Revision_{version}",metadata.get("revision_reason","Initial version"))
+        else:
+            # Record when the document was updated against the existing revision
+            update = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if metadata.get("revision_reason"):
+                update = f"{update}: {metadata['revision_reason']}"
+            self.sbom.set_property(f"Revision_{version}_updated", update)
         #self.document.set_metadata_supplier(metadata.get("author_url"))
         name = f'{metadata.get("supplier","")}#{metadata.get("supplier_url","")}'
         if name != "#":

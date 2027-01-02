@@ -55,7 +55,7 @@ The following design decisions have been made in creating and processing VEX fil
 
 1. VEXes should be produced with reference to an SBOM so that only vulnerabilities for components included in the SBOM are included in the VEX document.
 
-2. The VEX document contains all reported vulnerabilities and the respective status. The latest VEX is indicated by the latest timestamp. The previous VEX documents are retained for audit purposes.
+2. The VEX document contains all reported vulnerabilities and the respective status. The latest VEX is indicated by the latest timestamp. The previous VEX documents are retained for audit purposes. To overwrite the existing document without adding a new revision, call `VEXGenerator.generate()` with `revision=False`. The time of the update is still recorded in the document.
 
 3. The VEX document is intended to be used for a single product.
 

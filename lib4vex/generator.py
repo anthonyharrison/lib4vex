@@ -142,7 +142,16 @@ class VEXGenerator:
         metadata = {},
         filename: str = "",
         send_to_output: bool = True,
+        revision: bool = True,
     ) -> None:
+        """
+        Generate a VEX document. If the file already exists, it is updated.
+
+        By default an update keeps a copy of the existing file and adds a new
+        revision to the document. Set revision to False to overwrite the file
+        and keep its document version. The time of the update, and the
+        revision_reason if there is one, is recorded with the latest revision.
+        """
         vex_update = False
         # Does file already exist? If so, update
         if len(filename) > 0:
@@ -191,22 +200,24 @@ class VEXGenerator:
             if self.debug:
                 print(vex_vulnerabilities)
             self.element_set = {}
+            # A new document always has an initial revision
+            new_revision = revision or not vex_update
             if self.vex_type == "openvex":
-                self.vex.generate_openvex(vex_vulnerabilities, metadata)
+                self.vex.generate_openvex(vex_vulnerabilities, metadata, new_revision)
             elif self.vex_type == "cyclonedx":
-                self.vex.generate_cyclonedx(vex_vulnerabilities, self.product, metadata)
+                self.vex.generate_cyclonedx(vex_vulnerabilities, self.product, metadata, new_revision)
             elif self.vex_type == "spdx":
                 self.vex.generate_spdx(vex_vulnerabilities, metadata, self.product)
             else:
-                self.vex.generate_csaf(vex_vulnerabilities, metadata, self.product)
+                self.vex.generate_csaf(vex_vulnerabilities, metadata, self.product, new_revision)
             if send_to_output:
-                if vex_update:
+                if vex_update and revision:
                     # Preserve file
-                    revision = self.vex.get_revision()
+                    previous_revision = self.vex.get_revision()
                     # Separate filename into directory and filename
                     base=str(filePath.parent)
                     name=str(filePath.name)
-                    shutil.copy(filename,f"{base}/{revision}_{name}")
+                    shutil.copy(filename,f"{base}/{previous_revision}_{name}")
                 sbom_out = SBOMOutput(filename, output_format="json")
                 sbom_out.generate_output(self.vex.get_document())
 

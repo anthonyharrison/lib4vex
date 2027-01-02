@@ -55,7 +55,7 @@ class CSAFVEXGenerator:
                 merged[key] = "; ".join(texts)
         return merged
 
-    def generate_csaf(self, vulnerabilities, metadata, product):
+    def generate_csaf(self, vulnerabilities, metadata, product, new_revision=True):
         csaf_vuln = Vulnerability()
         self.csaf_gen.set_title("Technical Summary")
         if not metadata.get("title"):
@@ -109,6 +109,22 @@ class CSAFVEXGenerator:
                 action=csaf_vuln.get_value("action")
             )
         self.csaf_gen.generate_csaf()
+        if not new_revision and metadata.get("revision"):
+            self._keep_revision(metadata)
+
+    def _keep_revision(self, metadata):
+        """Replace the revision added by the CSAF generator with a record of the update."""
+        tracking = self.csaf_gen.csaf_document["document"]["tracking"]
+        *previous, latest = metadata["revision"]
+        # CSAF does not allow two history items with the same number, so
+        # record the update in the summary of the latest one.
+        update = f"Updated {tracking['current_release_date']}"
+        if metadata.get("revision_reason"):
+            update = f"{update}: {metadata['revision_reason']}"
+        latest = {**latest, "summary": f"{latest['summary']}; {update}"}
+        tracking["revision_history"] = [*previous, latest]
+        tracking["version"] = latest["number"]
+
     def get_document(self):
         return self.csaf_gen.csaf_document
 
